@@ -1,3 +1,9 @@
 .dart_tool/ .flutter-plugins .flutter-plugins-dependencies build/ android/ ios/ *.iml .idea/
 
 __pycache__/
+
+# Imzo kalitlari hech qachon repo'ga tushmasin
+*.p12
+*.jks
+*.keystore
+ANDROID_KEY*
