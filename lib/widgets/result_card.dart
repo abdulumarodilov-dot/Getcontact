@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
 import '../models/field_meta.dart';
+import '../services/contact_saver.dart';
 import '../services/db_service.dart';
 import 'common.dart';
 
@@ -144,7 +145,7 @@ List<Widget> buildFieldRows(
     IconData? actionIcon;
 
     if (action.kind == FieldActionKind.call) {
-      tap = () => showPhoneSheet(context, e.value);
+      tap = () => showPhoneSheet(context, e.value, record);
       actionIcon = Icons.call;
     } else if (action.kind == FieldActionKind.search && onSearch != null) {
       // Ustun nomining o'zi qidiruv ustuni bo'lsa — aynan o'shani
@@ -289,17 +290,23 @@ class _PhoneActions {
 // Telefon raqami uchun tanlov oynasi
 // ──────────────────────────────────────────────────────────
 
-void showPhoneSheet(BuildContext context, String phone) {
+void showPhoneSheet(BuildContext context, String phone, DbRecord record) {
   showModalBottomSheet(
     context: context,
     backgroundColor: Colors.transparent,
-    builder: (ctx) => _PhoneSheet(phone: phone),
+    // Aks holda oyna ekranning 9/16 qismidan oshmaydi va kichik telefonda
+    // yoki landshaftda tugmalar sig'may qoladi
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (ctx) =>
+        _PhoneSheet(phone: phone, info: ContactInfo.fromRecord(record)),
   );
 }
 
 class _PhoneSheet extends StatelessWidget {
   final String phone;
-  const _PhoneSheet({required this.phone});
+  final ContactInfo info;
+  const _PhoneSheet({required this.phone, required this.info});
 
   /// Oynani yopib, keyin amalni bajaradi.
   ///
@@ -319,11 +326,57 @@ class _PhoneSheet extends StatelessWidget {
     );
   }
 
+  /// Tizimning «Yangi kontakt» oynasini to'ldirilgan holda ochadi
+  Future<void> _saveContact(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.pop(context);
+
+    final number = _PhoneActions.normalize(phone);
+    final r = await ContactSaver.save(info, number.isEmpty ? phone : number);
+
+    switch (r) {
+      case SaveContactResult.saved:
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Kontaktlarga saqlandi'),
+            duration: Duration(milliseconds: 1500),
+            backgroundColor: AppColors.cardBorder,
+          ),
+        );
+      case SaveContactResult.denied:
+        messenger.showSnackBar(
+          SnackBar(
+            content: const Text('Kontaktlarga ruxsat berilmagan'),
+            backgroundColor: AppColors.error,
+            action: SnackBarAction(
+              label: 'Sozlamalar',
+              textColor: Colors.white,
+              // iOS: ilovaning o'z sozlamalari sahifasi
+              onPressed: () => launchUrl(Uri.parse('app-settings:')),
+            ),
+          ),
+        );
+      case SaveContactResult.failed:
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text("Kontakt oynasini ochib bo'lmadi"),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      case SaveContactResult.opened:
+      case SaveContactResult.cancelled:
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final shown = _PhoneActions.normalize(phone);
+    final about = [info.fullName, info.birthdayText]
+        .where((s) => s.isNotEmpty)
+        .join('\n');
 
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Container(
         padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
@@ -344,6 +397,16 @@ class _PhoneSheet extends StatelessWidget {
                 fontWeight: FontWeight.bold,
               ),
             ),
+            if (about.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                about,
+                style: const TextStyle(
+                  color: AppColors.labelBlue,
+                  fontSize: 14,
+                ),
+              ),
+            ],
             const SizedBox(height: 14),
             _SheetAction(
               icon: Icons.call,
@@ -359,6 +422,11 @@ class _PhoneSheet extends StatelessWidget {
               icon: Icons.send_outlined,
               text: "Telegram'da ochish",
               onTap: () => _run(context, _PhoneActions.telegram),
+            ),
+            _SheetAction(
+              icon: Icons.person_add_alt_1_outlined,
+              text: 'Kontaktga saqlash',
+              onTap: () => _saveContact(context),
             ),
             _SheetAction(
               icon: Icons.copy_outlined,

@@ -33,6 +33,8 @@ pl['UIViewControllerBasedStatusBarAppearance'] = False
 
 # Face ID. Touch ID uchun alohida kalit kerak emas — iOS'da faqat Face ID
 # kameradan foydalangani uchun izoh talab qiladi.
+pl['NSContactsUsageDescription'] = \
+    "Qidiruvda topilgan raqamni kontaktlaringizga saqlash uchun"
 pl['NSFaceIDUsageDescription'] = \
     'Ilovaga parol yozmasdan tez va xavfsiz kirish uchun'
 pl.pop('NSTouchIDUsageDescription', None)  # eski noto'g'ri kalit

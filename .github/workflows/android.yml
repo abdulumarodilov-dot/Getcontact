@@ -35,6 +35,9 @@ jobs:
       - name: Paketlar
         run: flutter pub get
 
+      - name: Testlar (ism va tug'ilgan kunni ajratish)
+        run: flutter test test/contact_saver_test.dart
+
       - name: Android tuzilmasini tekshirish
         run: |
           echo "=== AndroidManifest.xml holati ==="

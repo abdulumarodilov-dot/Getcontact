@@ -17,6 +17,7 @@
 package __PACKAGE__
 
 import android.app.role.RoleManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -29,6 +30,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.ContactsContract
 import android.provider.Settings
 import android.telecom.Call
 import android.telecom.CallScreeningService
@@ -44,6 +46,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKeys
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import net.zetetic.database.DatabaseErrorHandler
 import net.zetetic.database.sqlcipher.SQLiteDatabase
@@ -53,6 +56,9 @@ private const val TAG = "CallerId"
 
 /// Flutter bilan aloqa kanali nomi — Dart tomonida ham shunday yozilgan
 private const val CHANNEL = "getcontact/callerid"
+
+/// Raqamni kontaktlarga saqlash kanali (lib/services/contact_saver.dart)
+private const val CONTACTS_CHANNEL = "getcontact/contacts"
 
 // ──────────────────────────────────────────────────────────
 // MainActivity
@@ -99,6 +105,78 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CONTACTS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "save" -> result.success(openNewContact(call))
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    /// Kontaktlar ilovasining "Yangi kontakt" oynasini to'ldirilgan holda
+    /// ochadi. Kontaktni o'sha ilova yozadi, shuning uchun bizga
+    /// WRITE_CONTACTS ruxsati kerak emas.
+    private fun openNewContact(call: MethodCall): String {
+        val family = call.argument<String>("family") ?: ""
+        val given = call.argument<String>("given") ?: ""
+        val middle = call.argument<String>("middle") ?: ""
+
+        // Tizim ismni bitta matn qilib oladi va o'zi bo'ladi: birinchi so'z —
+        // ism, oxirgisi — familiya, o'rtadagisi — otasining ismi. Shuning
+        // uchun tartib shunday. "Vali o'g'li" ajralib ketmasligi uchun uning
+        // ichida oddiy emas, ajralmas bo'shliq (U+00A0) turadi.
+        val name = listOf(given, middle.replace(' ', '\u00A0'), family)
+            .filter { it.isNotEmpty() }
+            .joinToString(" ")
+
+        val intent = Intent(Intent.ACTION_INSERT).apply {
+            type = ContactsContract.RawContacts.CONTENT_TYPE
+            putExtra(ContactsContract.Intents.Insert.NAME, name)
+            putExtra(
+                ContactsContract.Intents.Insert.PHONE,
+                call.argument<String>("phone") ?: ""
+            )
+            putExtra(
+                ContactsContract.Intents.Insert.PHONE_TYPE,
+                ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE
+            )
+            // Saqlangach kontaktlar ilovasida qolmay, bizga qaytadi
+            putExtra("finishActivityOnSaveCompleted", true)
+        }
+
+        val y = call.argument<Int>("year")
+        val m = call.argument<Int>("month")
+        val d = call.argument<Int>("day")
+        if (y != null && m != null && d != null) {
+            val birthday = ContentValues().apply {
+                put(
+                    ContactsContract.Data.MIMETYPE,
+                    ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE
+                )
+                put(
+                    ContactsContract.CommonDataKinds.Event.TYPE,
+                    ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY
+                )
+                put(
+                    ContactsContract.CommonDataKinds.Event.START_DATE,
+                    String.format(java.util.Locale.US, "%04d-%02d-%02d", y, m, d)
+                )
+            }
+            intent.putParcelableArrayListExtra(
+                ContactsContract.Intents.Insert.DATA,
+                arrayListOf(birthday)
+            )
+        }
+
+        return try {
+            startActivity(intent)
+            "opened"
+        } catch (e: Throwable) {
+            Log.e(TAG, "Kontakt oynasi: $e")
+            "failed"
+        }
     }
 
     /// "Boshqa ilovalar ustida ko'rsatish" sozlamasini ochadi
