@@ -64,12 +64,6 @@ jobs:
       - name: APK yig'ish
         run: flutter build apk --release
 
-      # Kalit doimiy — shunda yangi APK eskisining ustidan o'rnatiladi
-      - name: Doimiy kalit bilan imzolash
-        env:
-          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
-        run: bash tool/sign_apk.sh build/app/outputs/flutter-apk/app-release.apk
-
       - name: APK'ni saqlash
         uses: actions/upload-artifact@v4
         with:
